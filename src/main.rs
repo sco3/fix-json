@@ -1,12 +1,8 @@
 use serde_json5 as json5;
 
 /// Wrap input with curly braces if it looks like a JSON object missing them.
-///
-/// Detects brace-less object-like content:
-/// - doesn't start with '{'
-/// - contains ':' (key-value separator)
-/// - has no '{' or '}' characters
-fn wrap_missing_braces(input: &str) -> String {
+/// Returns a Vec<u8> to avoid String allocation overhead.
+fn wrap_missing_braces(input: &str) -> Vec<u8> {
     let trimmed = input.trim();
 
     if !trimmed.starts_with('{')
@@ -14,9 +10,13 @@ fn wrap_missing_braces(input: &str) -> String {
         && !trimmed.contains('{')
         && !trimmed.contains('}')
     {
-        return format!("{{{}}}", trimmed);
+        let mut result = Vec::with_capacity(trimmed.len() + 2);
+        result.push(b'{');
+        result.extend_from_slice(trimmed.as_bytes());
+        result.push(b'}');
+        return result;
     }
-    input.to_string()
+    trimmed.as_bytes().to_vec()
 }
 
 fn main() {
@@ -26,10 +26,10 @@ fn main() {
         age: 1,
     "#;
 
-    // Pre-process: wrap missing braces if needed
+    // Pre-process: wrap missing braces if needed (returns Vec<u8>)
     let wrapped = wrap_missing_braces(broken_json);
 
-    let parsed_data: serde_json::Value = json5::from_str(&wrapped)
+    let parsed_data: serde_json::Value = json5::from_slice(&wrapped)
         .expect("JSON5 failed to parse the messy input");
 
     let clean_json = serde_json::to_string_pretty(&parsed_data)
